@@ -1,9 +1,21 @@
 {
   "schema": 1,
-  "sdk": "v5.5.6",
+  "sdk": "v6.0.3",
   "target": "esp32c6",
   "platform": "linux/amd64",
-  "image": "espressif/idf@sha256:bf72fe7a15c22849a9a94147301165a545fb8905d97c176cf748e3e4614cac84",
-  "external_components": [],
+  "image": "espressif/idf@sha256:54278f2c01e6e759502e2f04c9103589c17528923426f4d63193490c7a08f555",
+  "external_components": [
+    {
+      "name": "cJSON",
+      "path": "components/json",
+      "source_image": "espressif/idf@sha256:bf72fe7a15c22849a9a94147301165a545fb8905d97c176cf748e3e4614cac84",
+      "source_path": "/opt/esp/idf/components/json/cJSON",
+      "sha256": {
+        "cJSON.c": "607e756460fa0de37d20a7a9181f2de29c97bfb7ce5a0e6c2f548243836cd852",
+        "cJSON.h": "25b0145150d500498e4d209cec69c18c42cf818bffcc54690be3b895a2a16dee",
+        "LICENSE": "a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c"
+      }
+    }
+  ],
   "status": "development; unsigned builds require independent hardware acceptance"
 }

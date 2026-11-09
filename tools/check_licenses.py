@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -11,16 +12,44 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def check(root: Path) -> list[str]:
+def check(root: Path, *, external_only: bool = False) -> list[str]:
   """Return drift/errors without modifying notices or contacting a device."""
   root = root.resolve()
   manifest = root / 'third_party/esp-idf/inventory.json'
   inventory = json.loads(manifest.read_text())
   lock = json.loads((root / 'tools/build-env.json').read_text())
   errors = []
-  for field in ('sdk', 'image'):
-    if inventory.get(field) != lock.get(field):
-      errors.append(f'SDK {field} changed; refresh exact-version legal files')
+  if not external_only:
+    for field in ('sdk', 'image'):
+      if inventory.get(field) != lock.get(field):
+        errors.append(f'SDK {field} changed; refresh exact-version legal files')
+  external = lock.get('external_components', [])
+  requires_cjson = (
+    lock.get('sdk', '').startswith('v6.') or (root / 'components/json').exists()
+  )
+  if requires_cjson and len(external) != 1:
+    errors.append('External component hash record is missing or ambiguous')
+  for component in external:
+    expected = component.get('sha256', {})
+    if (
+      component.get('name') != 'cJSON'
+      or component.get('path') != 'components/json'
+      or set(expected) != {'cJSON.c', 'cJSON.h', 'LICENSE'}
+    ):
+      errors.append('External component hash record is invalid')
+      continue
+    for name, wanted in expected.items():
+      path = root / 'components/json' / name
+      if (
+        path.is_symlink()
+        or path.parent.is_symlink()
+        or not path.resolve().is_relative_to(root / 'components')
+        or not path.is_file()
+        or hashlib.sha256(path.read_bytes()).hexdigest() != wanted
+      ):
+        errors.append(f'External component hash mismatch: {name}')
+  if external_only:
+    return errors
   seen = set()
   for record in inventory['files']:
     name = record['path']
@@ -60,12 +89,18 @@ def check(root: Path) -> list[str]:
 
 def main() -> None:
   """Fail publication checks when legal provenance is stale or incomplete."""
-  errors = check(ROOT)
+  parser = argparse.ArgumentParser(description=__doc__)
+  parser.add_argument('--external-only', action='store_true')
+  options = parser.parse_args()
+  errors = check(ROOT, external_only=options.external_only)
   if errors:
     for error in errors:
       print(error)
     raise SystemExit(1)
-  print('PASS: exact SDK provenance and all preserved legal-file hashes')
+  if options.external_only:
+    print('PASS: pinned external-component hashes')
+  else:
+    print('PASS: exact SDK provenance and all preserved legal-file hashes')
 
 
 if __name__ == '__main__':

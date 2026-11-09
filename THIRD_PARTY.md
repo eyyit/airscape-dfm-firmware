@@ -15,11 +15,11 @@ trademark rights. Hardware documentation is referenced rather than copied.
 
 ## Exact external SDK provenance
 
-The build lock is tools/build-env.json: ESP-IDF v5.5.6, source commit
-880a203ae603d08a94d06aa01e0d6761958e5e9e, immutable container digest
-sha256:bf72fe7a15c22849a9a94147301165a545fb8905d97c176cf748e3e4614cac84.
+The build lock is tools/build-env.json: ESP-IDF v6.0.3, source commit
+76f5dedd9950a3012fee8fb7d5586df21fc67802, immutable container digest
+sha256:54278f2c01e6e759502e2f04c9103589c17528923426f4d63193490c7a08f555.
 
-third_party/esp-idf contains 46 unmodified legal files copied from that image,
+third_party/esp-idf contains 43 unmodified legal files copied from that image,
 including its root LICENSE and docs/en/COPYRIGHT.rst. inventory.json records
 original SDK paths and SHA-256 hashes. These notices retain their upstream
 licenses and are explicitly excluded from our Apache-2.0 grant.
@@ -35,18 +35,20 @@ Relevant dependencies include:
   notices are preserved. Hardware-specific code remains hardware-specific.
 - FreeRTOS: MIT; see components/freertos/FreeRTOS-Kernel/LICENSE.md.
 - lwIP: BSD terms; see components/lwip/lwip/COPYING.
-- cJSON: MIT; see components/json/cJSON/LICENSE. Host tests extract its exact
-  implementation from the pinned SDK into ignored artifacts; source is not
-  vendored into this repository.
+- cJSON: MIT; see components/json/LICENSE in the project tree. IDF 6 no
+  longer bundles cJSON. Firmware and host tests use the same unmodified source
+  retained from the previously accepted IDF 5.5.6 image. tools/build-env.json
+  records its exact source image, original path and per-file SHA-256 hashes.
 - Mbed TLS: Apache-2.0; see components/mbedtls/mbedtls/LICENSE and included
   nested legal files for their own terms.
 - wpa_supplicant: BSD terms; see components/wpa_supplicant/README.
-- Newlib and optional Picolibc: multiple notices, preserved in their complete
-  COPYING files; the collection does not imply optional Picolibc is enabled.
+- Newlib and Picolibc: multiple notices, preserved in their complete
+  COPYING files under components/esp_libc. IDF 6 defaults to Picolibc.
 
-All paths above are relative to third_party/esp-idf. Other SDK legal files are
-included with their original terms, including optional components not enabled
-by this application. No SDK implementation or radio binary is vendored here.
+Except for the cJSON entry, paths above are relative to third_party/esp-idf.
+Other SDK legal files are included with their original terms, including optional
+components not enabled by this application. The only vendored implementation
+is cJSON; no radio binary is vendored here.
 
 ## Build and test tools
 

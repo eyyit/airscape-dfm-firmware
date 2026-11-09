@@ -9,8 +9,8 @@
 #include "esp_ota_ops.h"
 #include "esp_timer.h"
 #include "mbedtls/pk.h"
-#include "mbedtls/sha256.h"
 #include "mbedtls/constant_time.h"
+#include "psa/crypto.h"
 #include "nvs.h"
 #include "cJSON.h"
 #include <math.h>
@@ -27,7 +27,13 @@ _Alignas(8) static uint8_t io_buffer[4096];
 static void hex(const uint8_t bytes[32],char output[65]) {
     for(unsigned i=0;i<32;i++) snprintf(output+2*i,3,"%02x",bytes[i]);
 }
+static bool sha256(const uint8_t *data,size_t size,uint8_t digest[32]) {
+    size_t digest_size=0;
+    return psa_hash_compute(PSA_ALG_SHA_256,data,size,digest,32,&digest_size)==PSA_SUCCESS &&
+        digest_size==32;
+}
 static bool trusted_key(mbedtls_pk_context *key) {
+    if(psa_crypto_init()!=PSA_SUCCESS) return false;
     nvs_handle_t nvs;size_t size=0;
     if(nvs_open_from_partition("dfm_data","dfm_provision",NVS_READONLY,&nvs)!=ESP_OK) return false;
     if(nvs_get_str(nvs,"ota_pubkey",NULL,&size)!=ESP_OK || size<32 || size>2048) {
@@ -36,7 +42,8 @@ static bool trusted_key(mbedtls_pk_context *key) {
     char *pem=malloc(size);
     bool ok=pem && nvs_get_str(nvs,"ota_pubkey",pem,&size)==ESP_OK &&
         mbedtls_pk_parse_public_key(key,(const uint8_t *)pem,size)==0 &&
-        mbedtls_pk_can_do(key,MBEDTLS_PK_RSA) && mbedtls_pk_get_bitlen(key)==3072;
+        mbedtls_pk_can_do_psa(key,PSA_ALG_RSA_PKCS1V15_SIGN(PSA_ALG_SHA_256),
+            PSA_KEY_USAGE_VERIFY_HASH) && mbedtls_pk_get_bitlen(key)==3072;
     free(pem);nvs_close(nvs);return ok;
 }
 void dfm_ota_status(dfm_ota_status_t *out) {
@@ -119,7 +126,7 @@ esp_err_t dfm_ota_upload(httpd_req_t *r) {
         return failure(r,"invalid manifest or signature length");
     manifest[manifest_size]=0;
     mbedtls_pk_context key;mbedtls_pk_init(&key);
-    bool signature_ok=trusted_key(&key) && mbedtls_sha256((const uint8_t *)manifest,manifest_size,digest,0)==0 &&
+    bool signature_ok=trusted_key(&key) && sha256((const uint8_t *)manifest,manifest_size,digest) &&
         mbedtls_pk_verify(&key,MBEDTLS_MD_SHA256,digest,32,signature,signature_size)==0;
     mbedtls_pk_free(&key);
     if(!signature_ok) return failure(r,"signature or trusted key invalid");
@@ -135,11 +142,11 @@ esp_err_t dfm_ota_upload(httpd_req_t *r) {
     runtime_log("explicit OTA maintenance: flash activity can delay acquisition/metrics");
     esp_ota_handle_t handle;
     if(esp_ota_begin(partition,image_size,&handle)!=ESP_OK) return failure(r,"OTA begin failed");
-    mbedtls_sha256_context sha;mbedtls_sha256_init(&sha);
-    bool ok=mbedtls_sha256_starts(&sha,0)==0;
+    psa_hash_operation_t sha=PSA_HASH_OPERATION_INIT;
+    bool ok=psa_hash_setup(&sha,PSA_ALG_SHA_256)==PSA_SUCCESS;
     size_t received=0,next=288;
     while(ok && received<image_size) {
-        ok=mbedtls_sha256_update(&sha,io_buffer,next)==0 && esp_ota_write(handle,io_buffer,next)==ESP_OK;
+        ok=psa_hash_update(&sha,io_buffer,next)==PSA_SUCCESS && esp_ota_write(handle,io_buffer,next)==ESP_OK;
         if(!ok) break;
         received+=next;
         portENTER_CRITICAL(&ota_mux);status.received=(uint32_t)received;portEXIT_CRITICAL(&ota_mux);
@@ -147,8 +154,12 @@ esp_err_t dfm_ota_upload(httpd_req_t *r) {
         next=image_size-received;if(next>sizeof(io_buffer)) next=sizeof(io_buffer);
         if(next && !read_exact(r,io_buffer,next,deadline)) ok=false;
     }
-    if(ok) ok=mbedtls_sha256_finish(&sha,digest)==0;
-    mbedtls_sha256_free(&sha);
+    size_t digest_size=0;
+    if(ok) {
+        psa_status_t result=psa_hash_finish(&sha,digest,sizeof(digest),&digest_size);
+        ok=result==PSA_SUCCESS && digest_size==sizeof(digest);
+    }
+    psa_hash_abort(&sha);
     char actual[65];hex(digest,actual);
     if(!ok || mbedtls_ct_memcmp(actual,expected,64)) {
         esp_ota_abort(handle);return failure(r,"interrupted upload, flash write or image hash mismatch");

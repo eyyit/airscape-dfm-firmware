@@ -6,6 +6,8 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -48,6 +50,78 @@ class LicenseTests(unittest.TestCase):
 
   def test_intact_notices_pass(self):
     self.assertEqual(CHECK.check(self.root), [])
+
+  def test_external_component_source_and_license_hashes_are_enforced(self):
+    vendor = self.root / 'components/json'
+    vendor.mkdir(parents=True)
+    names = ('cJSON.c', 'cJSON.h', 'LICENSE')
+    for name in names:
+      (vendor / name).write_bytes(b'accepted')
+    lock_path = self.root / 'tools/build-env.json'
+    lock = json.loads(lock_path.read_text())
+    lock['external_components'] = [
+      {
+        'name': 'cJSON',
+        'path': 'components/json',
+        'sha256': {n: hashlib.sha256(b'accepted').hexdigest() for n in names},
+      }
+    ]
+    lock_path.write_text(json.dumps(lock))
+    self.assertEqual(CHECK.check(self.root), [])
+    tool = self.root / 'tools/check_licenses.py'
+    tool.write_bytes((ROOT / 'tools/check_licenses.py').read_bytes())
+    candidate = {**lock, 'sdk': 'v6.0.4', 'image': 'candidate@sha256:test'}
+    lock_path.write_text(json.dumps(candidate))
+
+    def cli_check(*arguments):
+      return subprocess.run(
+        [sys.executable, str(tool), *arguments],
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+
+    result = cli_check('--external-only')
+    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    strict = cli_check()
+    self.assertNotEqual(strict.returncode, 0)
+    self.assertIn('SDK sdk changed', strict.stdout)
+    for corrupt in ('source', 'record'):
+      if corrupt == 'source':
+        (vendor / 'cJSON.c').write_bytes(b'substituted')
+      else:
+        candidate['external_components'] = []
+      lock_path.write_text(json.dumps(candidate))
+      result = cli_check('--external-only')
+      self.assertNotEqual(result.returncode, 0)
+      self.assertIn('External component', result.stdout)
+      (vendor / 'cJSON.c').write_bytes(b'accepted')
+    lock_path.write_text(json.dumps(lock))
+    for name in names:
+      with self.subTest(tampered=name):
+        (vendor / name).write_bytes(b'substituted')
+        self.assertTrue(
+          any('External component' in x for x in CHECK.check(self.root))
+        )
+        (vendor / name).write_bytes(b'accepted')
+    record = lock['external_components'][0]
+    for records in ([], [record, record], [{**record, 'sha256': {}}]):
+      with self.subTest(records=records):
+        lock['external_components'] = records
+        lock_path.write_text(json.dumps(lock))
+        self.assertTrue(
+          any('External component' in x for x in CHECK.check(self.root))
+        )
+    for name in names:
+      (vendor / name).unlink()
+    vendor.rmdir()
+    lock.update(sdk='v6.0.3', external_components=[])
+    lock_path.write_text(json.dumps(lock))
+    self.inventory['sdk'] = 'v6.0.3'
+    self.write_inventory()
+    self.assertTrue(
+      any('External component' in x for x in CHECK.check(self.root))
+    )
 
   def test_sdk_drift_requires_notice_refresh(self):
     self.inventory['sdk'] = 'different-version'

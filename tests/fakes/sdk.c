@@ -11,6 +11,12 @@ jmp_buf fake_jump;bool fake_jumping;int fake_steps;int64_t fake_now;
 void (*fake_tick_hook)(void);
 dfm_config_t fake_config;dfm_state_t fake_state;uint32_t fake_heap;
 int fake_nvs_init_result;
+int fake_psa_init_result,fake_psa_compute_result,fake_psa_setup_result;
+int fake_psa_update_result,fake_psa_finish_result;
+size_t fake_psa_compute_digest_length,fake_psa_finish_digest_length;
+int fake_psa_init_count,fake_psa_compute_count,fake_psa_setup_count;
+int fake_psa_update_count,fake_psa_finish_count,fake_psa_abort_count;
+int fake_psa_active_operations;
 int fake_nvs_commit_result,fake_nvs_writes,fake_restart_count,fake_ps_result,fake_start_count;
 int fake_i2c_result,fake_i2c_tx_result,fake_i2c_reads,fake_i2c_bus_result;
 uint8_t fake_frame[9];
@@ -35,6 +41,12 @@ void fake_reset(void){
  fake_ap=(wifi_ap_record_t){.rssi=-55,.primary=6};fake_scan_result=fake_scan_count=fake_scan_starts=fake_disconnects=0;fake_ota_busy=false;
  fake_now=1000000;fake_steps=100;fake_jumping=false;fake_tick_hook=NULL;
  fake_config=dfm_defaults();memset(&fake_state,0,sizeof(fake_state));fake_heap=1000000;
+ fake_psa_init_result=fake_psa_compute_result=fake_psa_setup_result=0;
+ fake_psa_update_result=fake_psa_finish_result=0;
+ fake_psa_compute_digest_length=fake_psa_finish_digest_length=32;
+ fake_psa_init_count=fake_psa_compute_count=fake_psa_setup_count=0;
+ fake_psa_update_count=fake_psa_finish_count=fake_psa_abort_count=0;
+ fake_psa_active_operations=0;
  fake_nvs_init_result=0;fake_nvs_commit_result=0;fake_nvs_writes=0;fake_restart_count=0;fake_ps_result=0;fake_start_count=0;
  fake_i2c_result=0;fake_i2c_tx_result=0;fake_i2c_reads=0;fake_i2c_bus_result=0;
  fake_ota_result=0;fake_ota_state=ESP_OTA_IMG_VALID;fake_ota_begin_count=0;fake_ota_abort_count=0;fake_ota_end_count=0;fake_ota_selected=0;fake_ota_validated=0;fake_ota_rollback=0;fake_ota_written=0;
@@ -116,8 +128,52 @@ void mbedtls_pk_init(mbedtls_pk_context *c){c->key=NULL;}
 void mbedtls_pk_free(mbedtls_pk_context *c){EVP_PKEY_free(c->key);c->key=NULL;}
 int mbedtls_pk_parse_public_key(mbedtls_pk_context *c,const unsigned char *s,size_t n){BIO *bio=BIO_new_mem_buf(s,(int)n);c->key=PEM_read_bio_PUBKEY(bio,NULL,NULL,NULL);BIO_free(bio);return c->key?0:-1;}
 int mbedtls_pk_can_do(const mbedtls_pk_context *c,int kind){return kind==MBEDTLS_PK_RSA && c->key && EVP_PKEY_is_a(c->key,"RSA");}
+int mbedtls_pk_can_do_psa(const mbedtls_pk_context *c,psa_algorithm_t alg,psa_key_usage_t usage){return alg==PSA_ALG_RSA_PKCS1V15_SIGN(PSA_ALG_SHA_256) && usage==PSA_KEY_USAGE_VERIFY_HASH && c->key && EVP_PKEY_is_a(c->key,"RSA");}
 size_t mbedtls_pk_get_bitlen(const mbedtls_pk_context *c){return (size_t)EVP_PKEY_get_bits(c->key);}
 int mbedtls_pk_verify(mbedtls_pk_context *c,int md,const unsigned char *hash,size_t n,const unsigned char *sig,size_t len){(void)md;if(!n)n=32;EVP_PKEY_CTX *ctx=EVP_PKEY_CTX_new(c->key,NULL);int ok=ctx && EVP_PKEY_verify_init(ctx)>0 && EVP_PKEY_CTX_set_rsa_padding(ctx,RSA_PKCS1_PADDING)>0 && EVP_PKEY_CTX_set_signature_md(ctx,EVP_sha256())>0 && EVP_PKEY_verify(ctx,sig,len,hash,n)>0;EVP_PKEY_CTX_free(ctx);return ok?0:-1;}
+psa_status_t psa_crypto_init(void){fake_psa_init_count++;return fake_psa_init_result;}
+psa_status_t psa_hash_compute(int alg,const uint8_t *input,size_t input_length,uint8_t *output,size_t output_size,size_t *output_length){
+    fake_psa_compute_count++;
+    if(fake_psa_compute_result!=PSA_SUCCESS)return fake_psa_compute_result;
+    if(alg!=PSA_ALG_SHA_256 || !output || output_size<32 || !output_length)return PSA_ERROR_GENERIC_ERROR;
+    unsigned int length=0;
+    if(!EVP_Digest(input,input_length,output,&length,EVP_sha256(),NULL) || length!=32)return PSA_ERROR_GENERIC_ERROR;
+    *output_length=fake_psa_compute_digest_length;return PSA_SUCCESS;
+}
+psa_status_t psa_hash_setup(psa_hash_operation_t *operation,int alg){
+    fake_psa_setup_count++;
+    if(fake_psa_setup_result!=PSA_SUCCESS)return fake_psa_setup_result;
+    if(!operation || alg!=PSA_ALG_SHA_256)return PSA_ERROR_GENERIC_ERROR;
+    operation->context=EVP_MD_CTX_new();
+    if(!operation->context)return PSA_ERROR_GENERIC_ERROR;
+    if(!EVP_DigestInit_ex(operation->context,EVP_sha256(),NULL)){
+        EVP_MD_CTX_free(operation->context);operation->context=NULL;
+        return PSA_ERROR_GENERIC_ERROR;
+    }
+    fake_psa_active_operations++;
+    return PSA_SUCCESS;
+}
+psa_status_t psa_hash_update(psa_hash_operation_t *operation,const uint8_t *input,size_t input_length){
+    fake_psa_update_count++;
+    if(fake_psa_update_result!=PSA_SUCCESS)return fake_psa_update_result;
+    return operation && operation->context && EVP_DigestUpdate(operation->context,input,input_length)?PSA_SUCCESS:PSA_ERROR_GENERIC_ERROR;
+}
+psa_status_t psa_hash_finish(psa_hash_operation_t *operation,uint8_t *output,size_t output_size,size_t *output_length){
+    fake_psa_finish_count++;
+    if(fake_psa_finish_result!=PSA_SUCCESS)return fake_psa_finish_result;
+    if(!operation || !operation->context || !output || output_size<32 || !output_length)return PSA_ERROR_GENERIC_ERROR;
+    unsigned int length=0;int ok=EVP_DigestFinal_ex(operation->context,output,&length);
+    EVP_MD_CTX_free(operation->context);operation->context=NULL;
+    fake_psa_active_operations--;
+    if(!ok || length!=32)return PSA_ERROR_GENERIC_ERROR;
+    *output_length=fake_psa_finish_digest_length;return PSA_SUCCESS;
+}
+psa_status_t psa_hash_abort(psa_hash_operation_t *operation){
+    fake_psa_abort_count++;
+    if(!operation)return PSA_ERROR_GENERIC_ERROR;
+    if(operation->context)fake_psa_active_operations--;
+    EVP_MD_CTX_free(operation->context);operation->context=NULL;return PSA_SUCCESS;
+}
 void mbedtls_sha256_init(mbedtls_sha256_context *c){c->context=NULL;}
 void mbedtls_sha256_free(mbedtls_sha256_context *c){EVP_MD_CTX_free(c->context);c->context=NULL;}
 int mbedtls_sha256_starts(mbedtls_sha256_context *c,int bits){(void)bits;c->context=EVP_MD_CTX_new();return c->context && EVP_DigestInit_ex(c->context,EVP_sha256(),NULL)?0:-1;}

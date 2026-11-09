@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "sdk": "v5.5.6",
-  "image": "espressif/idf@sha256:bf72fe7a15c22849a9a94147301165a545fb8905d97c176cf748e3e4614cac84",
-  "sdk_commit": "880a203ae603d08a94d06aa01e0d6761958e5e9e",
+  "sdk": "v6.0.3",
+  "image": "espressif/idf@sha256:54278f2c01e6e759502e2f04c9103589c17528923426f4d63193490c7a08f555",
+  "sdk_commit": "76f5dedd9950a3012fee8fb7d5586df21fc67802",
   "scope": "Unmodified SDK legal notices; not a claim every component is linked",
   "files": [
     {
@@ -91,11 +91,6 @@
       "sha256": "efe1692aa5b869edaa0ac88f95eb0276c1125304ffc636a299db3ebbab47f62b"
     },
     {
-      "path": "third_party/esp-idf/components/driver/test_apps/components/esp_serial_slave_link/LICENSE",
-      "sdk_path": "components/driver/test_apps/components/esp_serial_slave_link/LICENSE",
-      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-    },
-    {
       "path": "third_party/esp-idf/components/esp_coex/lib/LICENSE",
       "sdk_path": "components/esp_coex/lib/LICENSE",
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
@@ -126,16 +121,6 @@
       "sha256": "3aced2d086d3f59cafb6589770c30c1e45a5bdf50c1d4375060b81a615db604c"
     },
     {
-      "path": "third_party/esp-idf/components/json/cJSON/LICENSE",
-      "sdk_path": "components/json/cJSON/LICENSE",
-      "sha256": "a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c"
-    },
-    {
-      "path": "third_party/esp-idf/components/json/cJSON/tests/unity/docs/license.txt",
-      "sdk_path": "components/json/cJSON/tests/unity/docs/license.txt",
-      "sha256": "3ed9b51da86f52c729c96cc99fdde6444b2297c788a9cf4ad1d3649dc34c4985"
-    },
-    {
       "path": "third_party/esp-idf/components/lwip/lwip/COPYING",
       "sdk_path": "components/lwip/lwip/COPYING",
       "sha256": "ef4aac92e05e87cd1cdc140870ed52206ba03d4a7fe46c1e11d7ffa6c87d252b"
@@ -149,26 +134,6 @@
       "path": "third_party/esp-idf/components/mbedtls/mbedtls/LICENSE",
       "sdk_path": "components/mbedtls/mbedtls/LICENSE",
       "sha256": "9b405ef4c89342f5eae1dd828882f931747f71001cfba7d114801039b52ad09b"
-    },
-    {
-      "path": "third_party/esp-idf/components/mbedtls/mbedtls/framework/LICENSE",
-      "sdk_path": "components/mbedtls/mbedtls/framework/LICENSE",
-      "sha256": "11402351e38392230bb8934ba1095c0c0049a296c0f8821f76e4672dff54b490"
-    },
-    {
-      "path": "third_party/esp-idf/components/mqtt/esp-mqtt/LICENSE",
-      "sdk_path": "components/mqtt/esp-mqtt/LICENSE",
-      "sha256": "20ed622a5f1a273258b415097609f6a236fb2f23f8c593c63e29e6cc77de0032"
-    },
-    {
-      "path": "third_party/esp-idf/components/newlib/COPYING.NEWLIB",
-      "sdk_path": "components/newlib/COPYING.NEWLIB",
-      "sha256": "0681089a556e93791da82718d68011ba452de245f7f59c3846936304756ac0c0"
-    },
-    {
-      "path": "third_party/esp-idf/components/newlib/COPYING.picolibc",
-      "sdk_path": "components/newlib/COPYING.picolibc",
-      "sha256": "fa72ebf6e3c9b3d674f89da06648b0c17d3bcb1ce05ed5956cc102fba1e6964d"
     },
     {
       "path": "third_party/esp-idf/components/openthread/lib/LICENSE",
@@ -233,7 +198,27 @@
     {
       "path": "third_party/esp-idf/docs/en/COPYRIGHT.rst",
       "sdk_path": "docs/en/COPYRIGHT.rst",
-      "sha256": "461b6a126c59fce1ea9182f35b0e4f33b42654acd337d5b83996340e1ad2b581"
+      "sha256": "8993c70a1ea553d7db454bb33d279282b6a3ca006c3551b764ece4709c57dae9"
+    },
+    {
+      "path": "third_party/esp-idf/components/mbedtls/mbedtls/tf-psa-crypto/LICENSE",
+      "sdk_path": "components/mbedtls/mbedtls/tf-psa-crypto/LICENSE",
+      "sha256": "da8c58f05f135a9d15e9ffad4ecf854cfcc1f014c8abfd75ba05f62630ccc118"
+    },
+    {
+      "path": "third_party/esp-idf/components/mbedtls/mbedtls/tf-psa-crypto/framework/LICENSE",
+      "sdk_path": "components/mbedtls/mbedtls/tf-psa-crypto/framework/LICENSE",
+      "sha256": "11402351e38392230bb8934ba1095c0c0049a296c0f8821f76e4672dff54b490"
+    },
+    {
+      "path": "third_party/esp-idf/components/esp_libc/COPYING.NEWLIB",
+      "sdk_path": "components/esp_libc/COPYING.NEWLIB",
+      "sha256": "0681089a556e93791da82718d68011ba452de245f7f59c3846936304756ac0c0"
+    },
+    {
+      "path": "third_party/esp-idf/components/esp_libc/COPYING.picolibc",
+      "sdk_path": "components/esp_libc/COPYING.picolibc",
+      "sha256": "fa72ebf6e3c9b3d674f89da06648b0c17d3bcb1ce05ed5956cc102fba1e6964d"
     }
   ]
 }

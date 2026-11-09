@@ -5,12 +5,11 @@ set -eu
 cd "$(dirname "$0")/.."
 mkdir -p artifacts/sdk artifacts/units artifacts/coverage artifacts/generated
 IMAGE=$(python3 -c 'import json;print(json.load(open("tools/build-env.json"))["image"])')
+python3 tools/check_licenses.py --external-only
 printf '#define DFM_VERSION "%s"\n' "$(cat VERSION)" > artifacts/generated/dfm_version.h
 find artifacts -name '*.gcda' -delete
-# Test doubles are ours; cJSON remains the exact vendor implementation from SDK.
-if [ ! -f artifacts/sdk/cJSON.c ]; then
- docker run --rm --network none --entrypoint tar "$IMAGE" -C /opt/esp/idf/components/json/cJSON -cf - cJSON.c cJSON.h | tar -xf - -C artifacts/sdk
-fi
+# Host tests use the same vendored cJSON as firmware.
+cp components/json/cJSON.c components/json/cJSON.h artifacts/sdk/
 python3 tests/prepare_ota_fixtures.py artifacts/ota-fixtures
 (cd web && ld -r -b binary -o ../artifacts/units/ui.o index.html console.js)
 objcopy --rename-section .data=.rodata,alloc,load,readonly,data,contents artifacts/units/ui.o

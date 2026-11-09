@@ -104,6 +104,17 @@ typedef int esp_ota_img_states_t;
 typedef unsigned esp_ota_handle_t;
 typedef struct {EVP_PKEY *key;} mbedtls_pk_context;
 typedef struct {EVP_MD_CTX *context;} mbedtls_sha256_context;
+typedef int psa_status_t;
+typedef uint32_t psa_algorithm_t,psa_key_usage_t;
+typedef struct {EVP_MD_CTX *context;} psa_hash_operation_t;
+#define PSA_SUCCESS 0
+#define PSA_ERROR_GENERIC_ERROR -132
+#define PSA_ALG_SHA_256 0x02000009
+#define PSA_ALG_RSA_PKCS1V15_SIGN_BASE 0x06000200
+#define PSA_ALG_RSA_PKCS1V15_SIGN(hash_alg) \
+    (PSA_ALG_RSA_PKCS1V15_SIGN_BASE | ((hash_alg) & 0xff))
+#define PSA_KEY_USAGE_VERIFY_HASH 0x00002000
+#define PSA_HASH_OPERATION_INIT {NULL}
 extern jmp_buf fake_jump;
 extern bool fake_jumping;
 extern int fake_steps;
@@ -113,6 +124,12 @@ extern dfm_config_t fake_config;
 extern dfm_state_t fake_state;
 extern uint32_t fake_heap;
 extern int fake_nvs_init_result;
+extern int fake_psa_init_result,fake_psa_compute_result,fake_psa_setup_result;
+extern int fake_psa_update_result,fake_psa_finish_result;
+extern size_t fake_psa_compute_digest_length,fake_psa_finish_digest_length;
+extern int fake_psa_init_count,fake_psa_compute_count,fake_psa_setup_count;
+extern int fake_psa_update_count,fake_psa_finish_count,fake_psa_abort_count;
+extern int fake_psa_active_operations;
 extern int fake_nvs_commit_result,fake_nvs_writes,fake_restart_count,fake_ps_result,fake_start_count;
 extern int fake_i2c_result,fake_i2c_tx_result,fake_i2c_reads,fake_i2c_bus_result;
 extern uint8_t fake_frame[9];
@@ -198,8 +215,15 @@ void mbedtls_pk_init(mbedtls_pk_context *);
 void mbedtls_pk_free(mbedtls_pk_context *);
 int mbedtls_pk_parse_public_key(mbedtls_pk_context *,const unsigned char *,size_t);
 int mbedtls_pk_can_do(const mbedtls_pk_context *,int);
+int mbedtls_pk_can_do_psa(const mbedtls_pk_context *,psa_algorithm_t,psa_key_usage_t);
 size_t mbedtls_pk_get_bitlen(const mbedtls_pk_context *);
 int mbedtls_pk_verify(mbedtls_pk_context *,int,const unsigned char *,size_t,const unsigned char *,size_t);
+psa_status_t psa_crypto_init(void);
+psa_status_t psa_hash_compute(int,const uint8_t *,size_t,uint8_t *,size_t,size_t *);
+psa_status_t psa_hash_setup(psa_hash_operation_t *,int);
+psa_status_t psa_hash_update(psa_hash_operation_t *,const uint8_t *,size_t);
+psa_status_t psa_hash_finish(psa_hash_operation_t *,uint8_t *,size_t,size_t *);
+psa_status_t psa_hash_abort(psa_hash_operation_t *);
 void mbedtls_sha256_init(mbedtls_sha256_context *);
 void mbedtls_sha256_free(mbedtls_sha256_context *);
 int mbedtls_sha256_starts(mbedtls_sha256_context *,int);

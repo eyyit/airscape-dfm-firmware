@@ -9,11 +9,33 @@ static size_t load(const char *root,const char *name,void *buffer,size_t capacit
 static void reset_ota(void){fake_reset();status=(dfm_ota_status_t){0};staged_partition=NULL;fake_set_text("dfm_provision","ota_pubkey",public_key);}
 static httpd_req_t request(uint8_t *p,size_t n){return (httpd_req_t){.uri="/api/v1/ota",.body=p,.content_len=(int)n,.confirmation="accept"};}
 static void flash_fails(void){fake_ota_result=ESP_FAIL;}
+static void psa_failure_case(int mode){
+ reset_ota();
+ if(mode==1)fake_psa_init_result=PSA_ERROR_GENERIC_ERROR;
+ if(mode==2)fake_psa_compute_result=PSA_ERROR_GENERIC_ERROR;
+ if(mode==3)fake_psa_compute_digest_length=31;
+ if(mode==4)fake_psa_setup_result=PSA_ERROR_GENERIC_ERROR;
+ if(mode==5)fake_psa_update_result=PSA_ERROR_GENERIC_ERROR;
+ if(mode==6)fake_psa_finish_result=PSA_ERROR_GENERIC_ERROR;
+ if(mode==7)fake_psa_finish_digest_length=31;
+ httpd_req_t req=request(package,package_len);dfm_ota_upload(&req);
+ assert(!status.staged && !status.selected && !status.busy && !fake_ota_selected);
+ if(mode<=3){
+  assert(!fake_ota_begin_count && !fake_ota_abort_count);
+  assert(!fake_psa_abort_count && !fake_psa_active_operations);
+ }else{
+  assert(fake_ota_begin_count==1 && fake_ota_abort_count==1 && !fake_ota_end_count);
+  assert(fake_psa_abort_count==1 && !fake_psa_active_operations);
+ }
+ req=request(NULL,0);dfm_ota_activate(&req);
+ assert(!status.selected && !fake_ota_selected);
+}
 int main(int argc,char **argv){
  assert(argc==2);package_len=load(argv[1],"image.dfmota",package,sizeof(package));tiny_len=load(argv[1],"tiny.dfmota",tiny,sizeof(tiny));wrong_len=load(argv[1],"wrong-board.dfmota",wrong,sizeof(wrong));size_t n=load(argv[1],"test-only-public.pem",public_key,sizeof(public_key)-1);public_key[n]=0;
  reset_ota();dfm_ota_status_t out;dfm_ota_status(&out);assert(out.enabled && !out.pending_verify);
  httpd_req_t req=request(package,package_len);dfm_ota_upload(&req);assert(status.staged && !status.busy && fake_ota_begin_count==1 && fake_ota_written==4096 && !fake_ota_selected);
  req=request(NULL,0);dfm_ota_activate(&req);assert(status.selected && fake_ota_selected==1);
+ for(int mode=1;mode<=7;mode++)psa_failure_case(mode);
  reset_ota();req=request(package,package_len);req.confirmation=NULL;dfm_ota_upload(&req);assert(!fake_ota_begin_count && !status.staged);
  reset_ota();package[20]^=1;req=request(package,package_len);dfm_ota_upload(&req);assert(!fake_ota_begin_count);package[20]^=1;
  reset_ota();req=request(wrong,wrong_len);dfm_ota_upload(&req);assert(!fake_ota_begin_count);
