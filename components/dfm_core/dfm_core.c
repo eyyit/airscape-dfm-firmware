@@ -10,7 +10,7 @@
 dfm_config_t dfm_defaults(void) {
     return (dfm_config_t){.schema=1,.interval_ms=1000,.timeout_ms=100,
         .recovery_failures=3,.backoff_ms=5000,.stale_ms=3000,.alpha=0.2f,
-        .offset_pa=0,.setpoint_pa=125,.hysteresis_pa=10,.orientation=1};
+        .offset_pa=0,.setpoint_pa=125,.hysteresis_pa=10,.orientation=-1};
 }
 bool dfm_config_valid(const dfm_config_t *c) {
     return c && c->schema==1 && c->interval_ms>=100 && c->interval_ms<=10000 &&

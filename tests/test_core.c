@@ -48,12 +48,12 @@ int main(int argc,char **argv) {
     assert(!strstr(output,"\nhvac_filter_pressure_pa ") && !strstr(output,"\nhvac_filter_temperature_celsius "));
     assert(strstr(output,"hvac_filter_sensor_valid 0\n") && strstr(output,"hvac_filter_sample_age_seconds 1\n"));
     c=dfm_defaults();state=(dfm_state_t){0};frame(bytes,-30,5000,60);dfm_accept(&state,&c,bytes,1000000);
-    assert(state.raw_pa==-1); /* Negative half rounds away from zero. */
+    assert(state.raw_pa==-1 && state.corrected_pa==1);
     state=(dfm_state_t){0};frame(bytes,30000,5000,1);dfm_accept(&state,&c,bytes,1000000);
     assert(state.raw_pa==2500);
-    c.alpha=1;state=(dfm_state_t){0};frame(bytes,7500,5000,60);dfm_accept(&state,&c,bytes,1000000);
-    assert(state.high_static);frame(bytes,6960,5000,60);dfm_accept(&state,&c,bytes,2000000);assert(state.high_static);
-    frame(bytes,6900,5000,60);dfm_accept(&state,&c,bytes,3000000);assert(!state.high_static);
+    c.alpha=1;state=(dfm_state_t){0};frame(bytes,-7500,5000,60);dfm_accept(&state,&c,bytes,1000000);
+    assert(state.high_static);frame(bytes,-6960,5000,60);dfm_accept(&state,&c,bytes,2000000);assert(state.high_static);
+    frame(bytes,-6900,5000,60);dfm_accept(&state,&c,bytes,3000000);assert(!state.high_static);
     assert(dfm_metrics(output,sizeof(output),&state,&c,3000000,&length));
     assert(strstr(output,"hvac_filter_production_profile 0\n") && !strstr(output,"\nhvac_filter_pressure_pa "));
     c=dfm_defaults();state=(dfm_state_t){0};frame(bytes,6,5400,60);dfm_accept(&state,&c,bytes,1000000);

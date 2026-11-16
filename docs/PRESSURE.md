@@ -14,6 +14,7 @@ The values in this independent firmware are explicit processing stages:
 - raw_dp_pa: stock-compatible smoothing and whole-Pa rounding before offset.
 - canonical_dp_pa: rounded pressure plus configured additive offset.
 - cor_dp_pa / hvac_filter_pressure_pa: canonical multiplied by orientation.
+  The default orientation is -1. A saved configuration takes precedence.
 - processing_difference_pa: cor_dp_pa minus sensor_dp_pa. This shows the numerical
   processing effect, not a physical second sensor or the two port pressures.
 
