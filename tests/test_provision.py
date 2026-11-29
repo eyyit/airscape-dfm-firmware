@@ -112,12 +112,21 @@ class ProvisionTests(unittest.TestCase):
         self.assertNotIn('password', str(error.exception))
 
   def test_generator_docker_is_offline_and_has_no_devices(self):
-    with patch.object(p, 'run', return_value=b'') as run:
-      p.generate_nvs(Path('/tmp/private'))
-      args = run.call_args.args[0]
-      self.assertIn('--network', args)
-      self.assertIn('none', args)
-      self.assertNotIn('--device', args)
+    with tempfile.TemporaryDirectory() as d:
+      root = Path(d)
+      (root / 'provision.csv').write_text('key,type,encoding,value\n')
+
+      def fake_run(args):
+        mounted = Path(args[args.index('-v') + 1].split(':')[0])
+        (mounted / 'provision.nvs.bin').write_bytes(b'x' * p.SIZE)
+        return b''
+
+      with patch.object(p, 'run', side_effect=fake_run) as run:
+        p.generate_nvs(root)
+        args = run.call_args.args[0]
+        self.assertIn('--network', args)
+        self.assertIn('none', args)
+        self.assertNotIn('--device', args)
 
   def test_preflight_rejects_wrong_backup_layout_and_corruption(self):
     with tempfile.TemporaryDirectory() as d:

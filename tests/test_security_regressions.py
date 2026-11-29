@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 the DFM firmware contributors
 # SPDX-License-Identifier: Apache-2.0
 """Security regressions for publication and provisioning."""
+
 import contextlib
 import gzip
 import importlib.util
@@ -56,9 +57,7 @@ class SecurityRegressionTests(unittest.TestCase):
       def run(args):
         mounted = Path(args[args.index('-v') + 1].split(':')[0])
         self.assertNotEqual(mounted, root)
-        self.assertEqual(
-          {p.name for p in mounted.iterdir()}, {'provision.csv'}
-        )
+        self.assertEqual({p.name for p in mounted.iterdir()}, {'provision.csv'})
         (mounted / 'provision.nvs.bin').write_bytes(b'x' * provision.SIZE)
         return b''
 
@@ -100,15 +99,15 @@ class SecurityRegressionTests(unittest.TestCase):
       script.write_bytes((ROOT / 'tools/coverage_report.py').read_bytes())
       entries = []
       for name in ('main/example.c', 'components/dfm_core/dfm_core.c'):
-        entries.append({
-          'file': str(root / name),
-          'lines': [{'line_number': 1, 'count': 1}],
-          'functions': [{'name': 'example', 'execution_count': 1}],
-        })
+        entries.append(
+          {
+            'file': str(root / name),
+            'lines': [{'line_number': 1, 'count': 1}],
+            'functions': [{'name': 'example', 'execution_count': 1}],
+          }
+        )
       stale = root / 'artifacts/coverage/old.gcov.json.gz'
-      stale.write_bytes(
-        gzip.compress(json.dumps({'files': entries}).encode())
-      )
+      stale.write_bytes(gzip.compress(json.dumps({'files': entries}).encode()))
       result = subprocess.run(
         [sys.executable, '-B', str(script)], capture_output=True, text=True
       )
@@ -119,8 +118,10 @@ class SecurityRegressionTests(unittest.TestCase):
   def test_update_checker_reads_later_pages(self):
     checker = module('check_updates')
     pages = [[{'tag_name': 'v6.0.0'}] * 100, [{'tag_name': 'v5.5.2'}]]
-    with patch.object(checker.urllib.request, 'urlopen', side_effect=[
-      io.BytesIO(json.dumps(page).encode()) for page in pages
-    ]):
+    with patch.object(
+      checker.urllib.request,
+      'urlopen',
+      side_effect=[io.BytesIO(json.dumps(page).encode()) for page in pages],
+    ):
       releases = checker.release_pages()
     self.assertEqual(releases[-1]['tag_name'], 'v5.5.2')

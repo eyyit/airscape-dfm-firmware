@@ -51,8 +51,10 @@
 #define IP_EVENT ((void *)2)
 #define WIFI_EVENT_STA_DISCONNECTED 5
 #define IP_EVENT_STA_GOT_IP 0
+#define IP_EVENT_STA_LOST_IP 1
 #define HTTP_GET 0
 #define HTTP_POST 1
+#define HTTPD_SOCK_ERR_TIMEOUT (-3)
 #define HTTPD_DEFAULT_CONFIG() ((httpd_config_t){0})
 #define HTTPD_SSL_CONFIG_DEFAULT() ((httpd_ssl_config_t){0})
 #define IPSTR "%u.%u.%u.%u"

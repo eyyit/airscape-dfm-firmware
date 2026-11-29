@@ -27,8 +27,15 @@ int main(void){
  const char *actions[]={"sensor_reset","filter_reset","wifi_reconnect","reboot","confirm_trial","debug_logs","unknown"};
  for(unsigned i=0;i<7;i++){char b[128];snprintf(b,sizeof(b),"{\"action\":\"%s\",\"acknowledge_interruption\":true}",actions[i]);r=req("/api/v1/action",b);post_api(&r);assert(!strcmp(r.status,i<5?"202 Accepted":"400 Bad Request"));}
  r=req("/api/v1/config","bad JSON");post_api(&r);assert(!strcmp(r.status,"400 Bad Request"));
- r=req("/api/v1/config","");assert(!read_body(&r));
- r=req("/api/v1/config","{}");r.fail_recv_at=1;r.offset=1;assert(!read_body(&r));
+ assert(json_depth_within_limit("{\"a\":1,\"s\":\"{[\\\\\\\"}\"}",21,1));
+ assert(!json_depth_within_limit("{\"a\":{\"b\":1}}",13,1));
+ assert(!json_depth_within_limit("[[1]]",5,1));
+ assert(!json_depth_within_limit("{\"a\":1",6,1));
+ r=req("/api/v1/config","{\"revision\":1,\"nested\":{}}");post_api(&r);assert(!strcmp(r.status,"400 Bad Request"));
+ bool timed_out=false;
+ r=req("/api/v1/config","");assert(!read_body(&r,&timed_out) && !timed_out);
+ r=req("/api/v1/config","{}");r.fail_recv_at=1;r.offset=1;assert(!read_body(&r,&timed_out) && !timed_out);
+ assert(authorize_mutation(&r));
  assert(console_page(&r)==0 && strstr(r.reply,"Filter monitor"));
  assert(console_script(&r)==0 && strstr(r.reply,"freshness"));
  r=req("/api/v1/ota","");assert(ota_api(&r)==0);
