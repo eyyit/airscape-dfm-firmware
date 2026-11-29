@@ -80,6 +80,22 @@ def main() -> None:
     failures.extend(
       (name, [issue]) for issue in findings(name, raw.decode(errors='replace'))
     )
+  # The worktree may be sanitized after a private blob was staged.
+  for entry in git('ls-files', '--stage', '-z').split(b'\0'):
+    if not entry:
+      continue
+    metadata, raw_name = entry.split(b'\t', 1)
+    mode, oid, stage = metadata.split()
+    name = raw_name.decode()
+    if stage != b'0' or mode not in (b'100644', b'100755'):
+      failures.append((name, ['unsupported index entry requires review']))
+      continue
+    raw = git('cat-file', 'blob', oid.decode('ascii'))
+    if b'\0' in raw:
+      failures.append((name, ['staged binary requires manual review']))
+    failures.extend(
+      (name, [issue]) for issue in findings(name, raw.decode(errors='replace'))
+    )
   objects = git('rev-list', '--objects', '--all').decode().splitlines()
   for entry in objects:
     fields = entry.split(' ', 1)

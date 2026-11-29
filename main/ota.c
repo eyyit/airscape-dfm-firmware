@@ -186,7 +186,10 @@ static void health_worker(void *arg) {
     while(esp_timer_get_time()<deadline) {
         dfm_state_t sample;dfm_config_t config;dfm_runtime_t runtime;
         runtime_snapshot(&sample,&config,&runtime);
-        if(sample.successes>=3 && dfm_fresh(&sample,&config,esp_timer_get_time()) && runtime.metrics_ready && runtime.management_ready) {
+        /* Listener startup alone does not establish Wi-Fi/IP connectivity. */
+        if(runtime.connected && runtime.ip[0] && strcmp(runtime.ip,"0.0.0.0") &&
+           sample.successes>=3 && dfm_fresh(&sample,&config,esp_timer_get_time()) &&
+           runtime.metrics_ready && runtime.management_ready) {
             esp_err_t result=esp_ota_mark_app_valid_cancel_rollback();
             runtime_log("OTA local health gate: %s",esp_err_to_name(result));
             if(result==ESP_OK) {vTaskDelete(NULL);return;}

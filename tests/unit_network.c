@@ -16,8 +16,12 @@ int main(void){
  ip_event_got_ip_t ip={.ip_info={.ip={0x550200c0},.gw={0x010200c0},.netmask={0x00ffffff}}};
  event_handler(NULL,IP_EVENT,IP_EVENT_STA_GOT_IP,&ip);fake_run(network_worker,4);
  assert(network.connected && network.rssi==-55 && network.channel==6 && !strcmp(network.ip,"192.0.2.85"));
- for(int i=0;i<12;i++)event_handler(NULL,WIFI_EVENT,WIFI_EVENT_STA_DISCONNECTED,&disconnected);
- fake_run(network_worker,15);assert(!network.connected);
+ /* Queue filled entirely with non-disconnect events before sole disconnect must still reconnect. */
+ uint64_t reconnects_before=network.reconnects, drops_before=network.event_queue_drops;
+ for(int i=0;i<NETWORK_QUEUE_DEPTH;i++)event_handler(NULL,WIFI_EVENT,WIFI_EVENT_SCAN_DONE,NULL);
+ event_handler(NULL,WIFI_EVENT,WIFI_EVENT_STA_DISCONNECTED,&disconnected);
+ fake_run(network_worker,15);
+ assert(!network.connected && network.ip[0]==0 && network.bssid[0]==0 && network.event_queue_drops>drops_before && network.reconnects>reconnects_before);
  /* Roaming never scans a healthy link; weak signal must persist. */
  network.connected=true;network.connected_us=1;network.rssi=-55;
  roaming_tick(200000000,false);assert(fake_scan_starts==0);

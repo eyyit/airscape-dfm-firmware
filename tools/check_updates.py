@@ -15,12 +15,32 @@ def stable_versions(releases: list[dict]) -> list[str]:
   ]
 
 
+def release_pages() -> list[dict]:
+  releases = []
+  base = 'https://api.github.com/repos/espressif/esp-idf/releases'
+  for page in range(1, 21):
+    with urllib.request.urlopen(
+      base + f'?per_page=100&page={page}', timeout=20
+    ) as response:
+      raw = response.read(8 * 1024**2 + 1)
+    if len(raw) > 8 * 1024**2:
+      raise ValueError('Release response exceeds size limit')
+    batch = json.loads(raw)
+    if (
+      not isinstance(batch, list)
+      or len(batch) > 100
+      or any(not isinstance(item, dict) for item in batch)
+    ):
+      raise ValueError('Invalid release response')
+    releases.extend(batch)
+    if len(batch) < 100:
+      return releases
+  raise ValueError('Release pagination exceeds supported limit')
+
+
 def check(lock_path: Path = Path('tools/build-env.json')) -> dict:
   lock = json.loads(lock_path.read_text())
-  with urllib.request.urlopen(
-    'https://api.github.com/repos/espressif/esp-idf/releases', timeout=20
-  ) as response:
-    versions = stable_versions(json.load(response))
+  versions = stable_versions(release_pages())
   series = '.'.join(lock['sdk'].split('.')[:2]) + '.'
   return {
     'pinned': lock['sdk'],

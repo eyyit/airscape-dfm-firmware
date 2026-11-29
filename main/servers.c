@@ -101,6 +101,13 @@ static cJSON *status_json(void) {
     cJSON_AddStringToObject(net,"ip",r.ip);cJSON_AddStringToObject(net,"gateway",r.gateway);
     cJSON_AddStringToObject(net,"netmask",r.netmask);cJSON_AddStringToObject(net,"bssid",r.bssid);
     number(net,"rssi",r.rssi);number(net,"channel",r.channel);number(net,"disconnect_reason",r.disconnect_reason);
+    const char *link_state_name="disconnected";
+    if(r.link_state==DFM_LINK_ASSOCIATED) link_state_name="associated";
+    else if(r.link_state==DFM_LINK_UP) link_state_name="up";
+    else if(r.link_state==DFM_LINK_DEGRADED) link_state_name="degraded";
+    cJSON_AddStringToObject(net,"state",link_state_name);
+    number(net,"disconnect_epoch",r.disconnect_epoch);number(net,"event_queue_drops",r.event_queue_drops);
+    number(net,"reconciliations",r.reconciliations);number(net,"next_retry_us",r.next_retry_us);
     number(net,"reconnects",r.reconnects);number(net,"connected_seconds",r.connected?(now-r.connected_us)/1e6:0);
     cJSON_AddBoolToObject(net,"roaming_enabled",true);
     number(net,"roam_scans",r.roam_scans);number(net,"roam_attempts",r.roam_attempts);
@@ -166,15 +173,51 @@ static esp_err_t get_api(httpd_req_t *request) {
     httpd_resp_set_hdr(request,"Content-Disposition","attachment; filename=dfm-support.json");
     return send_json(request,bundle);
 }
-static cJSON *read_body(httpd_req_t *request) {
+static bool json_depth_within_limit(const char *buf, int len, int max_depth) {
+    int depth=0;bool in_string=false,escaped=false;
+    for(int i=0;i<len;i++) {
+        char c=buf[i];
+        if(in_string) {
+            if(escaped) {escaped=false;continue;}
+            if(c=='\\') {escaped=true;continue;}
+            if(c=='"') in_string=false;
+            continue;
+        }
+        if(c=='"') {in_string=true;continue;}
+        if(c=='{' || c=='[') {
+            depth++;
+            if(depth>max_depth) return false;
+        } else if(c=='}' || c==']') {
+            if(depth<=0) return false;
+            depth--;
+        }
+    }
+    return !in_string && depth==0;
+}
+static cJSON *read_body(httpd_req_t *request,bool *timed_out) {
+    if(timed_out) *timed_out=false;
     if(request->content_len<=0 || request->content_len>1024) return NULL;
     char body[1025];int received=0;
+    const int64_t deadline_us=esp_timer_get_time()+3000000LL; /* D3: 3s total body deadline */
     while(received<request->content_len) {
+        if(esp_timer_get_time()>deadline_us) {
+            if(timed_out) *timed_out=true;
+            return NULL;
+        }
         int n=httpd_req_recv(request,body+received,request->content_len-received);
+        if(n==HTTPD_SOCK_ERR_TIMEOUT) {
+            if(esp_timer_get_time()>deadline_us) {
+                if(timed_out) *timed_out=true;
+                return NULL;
+            }
+            continue;
+        }
         if(n<=0) return NULL;
         received+=n;
     }
     body[received]=0;
+    /* D1: Reject nested payloads before recursive cJSON parsing (control schemas are flat objects). */
+    if(!json_depth_within_limit(body,received,1)) return NULL;
     const char *end=NULL;cJSON *o=cJSON_ParseWithOpts(body,&end,true);
     if(!cJSON_IsObject(o)) {cJSON_Delete(o);return NULL;}
     return o;
@@ -218,16 +261,44 @@ static esp_err_t ota_api(httpd_req_t *request) {
     if(!strcmp(request->uri,"/api/v1/ota")) return dfm_ota_upload(request);
     return dfm_ota_activate(request);
 }
+static bool authorize_mutation(httpd_req_t *request) {
+#ifdef DFM_MANAGEMENT_TOKEN
+    /* Optional compile-time bearer token gate (D2). Prefer TLS/network isolation alongside this. */
+    char auth[128];
+    if(httpd_req_get_hdr_value_str(request,"Authorization",auth,sizeof(auth))!=ESP_OK) return false;
+    const char *expected="Bearer " DFM_MANAGEMENT_TOKEN;
+    size_t elen=strlen(expected);
+    if(strlen(auth)!=elen) return false;
+    unsigned char diff=0;
+    for(size_t i=0;i<elen;i++) diff|=(unsigned char)(auth[i]^expected[i]);
+    return diff==0;
+#else
+    (void)request;
+    return true;
+#endif
+}
 static esp_err_t post_api(httpd_req_t *request) {
     if(!admit(request)) return ESP_OK;
     json_allocation_failed=false;
-    /* No authentication by owner request. JSON-only writes, no CORS/OPTIONS,
-       and explicit action acknowledgment prevent accidental cross-site forms. */
+    /* D2: No authentication by default per documented owner risk acceptance (see SECURITY.md).
+       Enforce management-network isolation, or compile with -DDFM_MANAGEMENT_TOKEN="..." to gate mutations. */
+    if(!authorize_mutation(request)) {
+        httpd_resp_set_status(request,"401 Unauthorized");
+        return httpd_resp_sendstr(request,"{\"error\":\"unauthorized\"}");
+    }
     char type[40];
     if(httpd_req_get_hdr_value_str(request,"Content-Type",type,sizeof(type))!=ESP_OK || strcmp(type,"application/json")) {
         httpd_resp_set_status(request,"415 Unsupported Media Type");return httpd_resp_sendstr(request,"JSON request required");
     }
-    cJSON *body=read_body(request);dfm_command_t command={0};bool valid=body!=NULL;
+    bool timed_out=false;
+    cJSON *body=read_body(request,&timed_out);dfm_command_t command={0};bool valid=body!=NULL;
+    if(timed_out) {
+        cJSON_Delete(body);
+        httpd_resp_set_hdr(request,"Connection","close");
+        httpd_resp_set_status(request,"408 Request Timeout");
+        httpd_resp_sendstr(request,"{\"error\":\"request body deadline exceeded\"}");
+        return ESP_FAIL;
+    }
     if(valid && strcmp(request->uri,"/api/v1/config")==0) valid=parse_config(body,&command);
     else if(valid) {
         cJSON *action=cJSON_GetObjectItemCaseSensitive(body,"action");

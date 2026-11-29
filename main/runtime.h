@@ -13,10 +13,17 @@
 #define DFM_LOGS 64
 #define DFM_LOG_LENGTH 160
 #define DFM_CMD_QUEUE 4
+typedef enum {
+    DFM_LINK_DISCONNECTED = 0,
+    DFM_LINK_ASSOCIATED = 1,
+    DFM_LINK_UP = 2,
+    DFM_LINK_DEGRADED = 3
+} dfm_link_state_t;
 typedef struct {
     bool connected, power_save_applied, antenna_external, provisioned, management_ready, metrics_ready;
-    int rssi, channel, disconnect_reason;
+    int rssi, channel, disconnect_reason, link_state;
     uint64_t reconnects, connected_us;
+    uint64_t disconnect_epoch, event_queue_drops, reconciliations, next_retry_us;
     uint64_t roam_scans, roam_attempts, roam_scan_errors;
     char ip[16], gateway[16], netmask[16], dns[40], bssid[18];
     uint32_t revision;

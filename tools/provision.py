@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PARTITION = 'dfm_data'
@@ -76,31 +77,45 @@ def identity(hostname: str, address: str) -> str:
 
 def generate_nvs(directory: Path) -> None:
   image = json.loads((ROOT / 'tools/build-env.json').read_text())['image']
-  run(
-    [
-      'docker',
-      'run',
-      '--rm',
-      '--network',
-      'none',
-      '--user',
-      f'{os.getuid()}:{os.getgid()}',
-      '-e',
-      'HOME=/tmp',
-      '-v',
-      f'{directory.resolve()}:/private',
-      '-w',
-      '/private',
-      image,
-      'python',
-      '-m',
-      'esp_idf_nvs_partition_gen',
-      'generate',
-      'provision.csv',
-      'provision.nvs.bin',
-      hex(SIZE),
-    ]
-  )
+  # The SDK receives only the CSV and an empty output area, never signing.key.
+  with tempfile.TemporaryDirectory(prefix='nvs-', dir=directory) as temporary:
+    work = Path(temporary)
+    (work / 'provision.csv').write_bytes(
+      (directory / 'provision.csv').read_bytes()
+    )
+    run(
+      [
+        'docker',
+        'run',
+        '--rm',
+        '--network',
+        'none',
+        '--user',
+        f'{os.getuid()}:{os.getgid()}',
+        '-e',
+        'HOME=/tmp',
+        '-v',
+        f'{work.resolve()}:/private',
+        '-w',
+        '/private',
+        image,
+        'python',
+        '-m',
+        'esp_idf_nvs_partition_gen',
+        'generate',
+        'provision.csv',
+        'provision.nvs.bin',
+        hex(SIZE),
+      ]
+    )
+    result = work / 'provision.nvs.bin'
+    if (
+      result.is_symlink()
+      or not result.is_file()
+      or result.stat().st_size != SIZE
+    ):
+      raise ValueError('Invalid NVS generator output')
+    (directory / 'provision.nvs.bin').write_bytes(result.read_bytes())
 
 
 def prepare(wifi_file: Path, output: Path, hostname: str, address: str) -> dict:

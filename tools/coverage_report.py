@@ -12,6 +12,10 @@ import subprocess
 root = Path(__file__).resolve().parents[1]
 output = root / 'artifacts/coverage'
 output.mkdir(parents=True, exist_ok=True)
+# Only reports generated from this invocation may satisfy the gate.
+(output / 'summary.json').unlink(missing_ok=True)
+for stale in output.glob('*.gcov.json.gz'):
+  stale.unlink()
 for path in (root / 'artifacts').rglob('*.gcda'):
   subprocess.run(
     [

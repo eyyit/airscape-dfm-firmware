@@ -91,7 +91,10 @@ void runtime_update_network(const dfm_runtime_t *n) {
     portENTER_CRITICAL(&mux);
     status.connected=n->connected; status.power_save_applied=n->power_save_applied;
     status.rssi=n->rssi; status.channel=n->channel; status.disconnect_reason=n->disconnect_reason;
+    status.link_state=n->link_state;
     status.reconnects=n->reconnects; status.connected_us=n->connected_us;
+    status.disconnect_epoch=n->disconnect_epoch; status.event_queue_drops=n->event_queue_drops;
+    status.reconciliations=n->reconciliations; status.next_retry_us=n->next_retry_us;
     status.provisioned=n->provisioned;
     status.roam_scans=n->roam_scans;status.roam_attempts=n->roam_attempts;status.roam_scan_errors=n->roam_scan_errors;
     memcpy(status.ip,n->ip,sizeof(status.ip)); memcpy(status.gateway,n->gateway,sizeof(status.gateway));
